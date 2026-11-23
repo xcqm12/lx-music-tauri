@@ -1,0 +1,77 @@
+[package]
+name = "lx-slint-lab"
+version = "0.1.0"
+edition = "2021"
+description = "实验项目：Slint 壳 + lx-music-rust rust-core 的最小播放闭环（播放页+本地列表），验证老车机 GPU/输入法/内存三个风险点"
+
+[lib]
+# cdylib 供 cargo-apk2 打 APK（android_main 所在），rlib 供桌面 example 链接
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+slint = { version = "1.16", features = ["renderer-femtovg", "renderer-software"] }
+common = { path = "../lx-music-rust/rust-core/crates/common" }
+player = { path = "../lx-music-rust/rust-core/crates/player" }
+
+tokio = { version = "1.0", features = ["rt-multi-thread", "macros", "time", "sync"] }
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1.16", features = ["backend-android-activity-06"] }
+android_logger = "0.15"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+env_logger = "0.11"
+
+[build-dependencies]
+slint-build = "1.16"
+
+[features]
+default = []
+# 老车机 GPU 兜底实验：强制 Slint 软件渲染器
+force-software = []
+
+# Android 打包元数据（cargo-apk2 读取；反序列化键 = ndk-build2 字段名）
+[package.metadata.android]
+package = "net.de5.lxslintlab"
+apk_name = "lx-slint-lab"
+
+[package.metadata.android.sdk]
+# 车机下限 Android 5.0（与 RN 主线一致）
+min_sdk_version = 21
+target_sdk_version = 30
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_EXTERNAL_STORAGE"
+
+[package.metadata.android.application]
+label = "LX Slint 实验壳"
+# 兼容 API 29+ 的旧版存储语义（实验读 /sdcard/Music 用）
+request_legacy_external_storage = true
+
+[[package.metadata.android.application.activity]]
+name = "android.app.NativeActivity"
+label = "LX Slint 实验壳"
+# 车机横屏
+orientation = "sensorLandscape"
+config_changes = "orientation|screenSize|keyboardHidden"
+exported = true
+
+[[package.metadata.android.application.activity.meta_data]]
+name = "android.app.lib_name"
+value = "lx_slint_lab"
+
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.MAIN"]
+categories = ["android.intent.category.LAUNCHER"]
+
+# 实验签名（一次性自签，勿用于分发；正式版换正式密钥）
+[package.metadata.android.signing.release]
+path = "exp-release.jks"
+keystore_password = "lxslab123"
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+strip = true

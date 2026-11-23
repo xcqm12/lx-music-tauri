@@ -1,0 +1,265 @@
+// LX Slint 实验壳 —— 最小播放闭环 UI（本地列表 + 播放页 + 诊断条）
+// 目标：验证老车机 GPU 渲染、中文输入法、内存占用三个风险点
+import { ListView, Slider, LineEdit } from "std-widgets.slint";
+
+export struct TrackItem {
+    title: string,
+    artist: string,
+    path: string,
+}
+
+component CarButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    callback clicked();
+    min-width: 52px;
+    min-height: 52px;
+    border-radius: 10px;
+    background: accent ? #2e7d52 : #16301f;
+    border-width: 1px;
+    border-color: #244d34;
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    Text {
+        text: root.label;
+        font-size: 20px;
+        color: root.accent ? #d9ffe9 : #9fbfae;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "LX Slint 实验壳";
+    background: #0b1810;
+    preferred-width: 960px;
+    preferred-height: 560px;
+
+    // ===== 状态 =====
+    in-out property <string> page: "list";
+    in property <[TrackItem]> tracks;
+    in property <string> now-path;
+    in property <string> now-title;
+    in property <string> now-artist;
+    in property <bool> playing: false;
+    in-out property <float> position;
+    in property <float> duration: 0;
+    in-out property <float> volume: 1.0;
+    in-out property <string> scan-path;
+    in property <string> status-text;
+    // 诊断条
+    in property <string> rss-text: "RSS ?";
+    in property <string> renderer-text: "renderer ?";
+
+    in property <string> pos-text: "0:00";
+    in property <string> dur-text: "0:00";
+
+    // ===== 回调 =====
+    callback scan();
+    callback play-index(int);
+    callback open-player(int);
+    callback toggle-play();
+    callback next-track();
+    callback prev-track();
+    callback seek(float);
+    callback volume-changed(float);
+    callback filter-changed(string);
+
+    if (page == "list"): Rectangle {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            // 顶栏：路径输入（第二个 IME 测试点）+ 扫描 + 状态
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: center;
+                LineEdit {
+                    width: parent.width - parent.height * 2 - 60px;
+                    height: 44px;
+                    font-size: 15px;
+                    placeholder-text: "音乐目录路径（输入框兼做输入法测试）";
+                    text <=> root.scan-path;
+                }
+                CarButton {
+                    label: "扫描";
+                    accent: true;
+                    clicked => { root.scan(); }
+                }
+            }
+            // 过滤：中文输入法核心测试点
+            LineEdit {
+                height: 44px;
+                font-size: 15px;
+                placeholder-text: "过滤歌名/歌手（中文输入法测试）";
+                edited(text) => { root.filter-changed(text); }
+            }
+            Text {
+                text: root.status-text;
+                color: #7fa88e;
+                font-size: 13px;
+                height: 20px;
+            }
+            Rectangle {
+                border-radius: 10px;
+                background: #10241880;
+                ListView {
+                    for t[i] in root.tracks: Rectangle {
+                        height: 56px;
+                        background: t.path == root.now-path ? #1d4430 : (ta.has-hover ? #12291b : transparent);
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 10px;
+                            alignment: center;
+                            VerticalLayout {
+                                alignment: center;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        vertical-alignment: center;
+                                        text: i + 1;
+                                        color: #4f7a61;
+                                        font-size: 13px;
+                                        width: 26px;
+                                    }
+                                    Text {
+                                        vertical-alignment: center;
+                                        text: t.title;
+                                        color: t.path == root.now-path ? #5fe08d : #e6f2ea;
+                                        font-size: 17px;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+                            }
+                            Text {
+                                vertical-alignment: center;
+                                text: t.artist;
+                                color: #7fa88e;
+                                font-size: 14px;
+                                width: parent.width * 0.24;
+                                overflow: elide;
+                            }
+                        }
+                        ta := TouchArea {
+                            clicked => {
+                                root.play-index(i);
+                                root.open-player(i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (page == "player"): Rectangle {
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                CarButton {
+                    label: "← 列表";
+                    clicked => { root.page = "list"; }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: root.now-title == "" ? "未在播放" : root.now-title;
+                            color: root.now-title == "" ? #4f7a61 : #e6f2ea;
+                            font-size: 22px;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.now-artist;
+                            color: #7fa88e;
+                            font-size: 15px;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+            // 进度
+            VerticalLayout {
+                spacing: 2px;
+                Slider {
+                    height: 34px;
+                    minimum: 0;
+                    maximum: root.duration > 0 ? root.duration : 1;
+                    value <=> root.position;
+                    released(value) => { root.seek(value); }
+                }
+                HorizontalLayout {
+                    Text { text: root.pos-text; color: #7fa88e; font-size: 12px; width: 60px; }
+                    Rectangle {}
+                    Text { text: root.dur-text; color: #7fa88e; font-size: 12px; width: 60px; horizontal-alignment: right; }
+                }
+            }
+            // 传输控制
+            HorizontalLayout {
+                alignment: center;
+                spacing: 18px;
+                height: 72px;
+                CarButton {
+                    label: "⏮";
+                    width: 72px;
+                    clicked => { root.prev-track(); }
+                }
+                CarButton {
+                    label: root.playing ? "⏸" : "▶";
+                    accent: true;
+                    width: 96px;
+                    clicked => { root.toggle-play(); }
+                }
+                CarButton {
+                    label: "⏭";
+                    width: 72px;
+                    clicked => { root.next-track(); }
+                }
+            }
+            // 音量
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                Text { text: "音量"; color: #7fa88e; font-size: 14px; vertical-alignment: center; width: 44px; }
+                Slider {
+                    width: parent.width - 120px;
+                    minimum: 0;
+                    maximum: 1;
+                    value <=> root.volume;
+                    changed(value) => { root.volume-changed(value); }
+                }
+            }
+        }
+    }
+
+    // ===== 底部诊断条：内存 / 渲染器（三个风险点的直接观测窗口）=====
+    Rectangle {
+        y: parent.height - self.height;
+        width: parent.width;
+        height: 26px;
+        background: #050d08;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 14px;
+            Text { text: root.rss-text; color: #5fe08d; font-size: 12px; vertical-alignment: center; }
+            Text { text: root.renderer-text; color: #7fa88e; font-size: 12px; vertical-alignment: center; }
+            Text {
+                text: "GPU 风险点：观察滚动流畅度与滑动进度条跟手性；IME 风险点：上方两个输入框能否弹软键盘并中文拼音上屏";
+                color: #3f6a50;
+                font-size: 11px;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}
