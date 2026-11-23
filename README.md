@@ -43,11 +43,10 @@ cargo apk2 build --target aarch64-linux-android --release --lib
 # 产物：target/release/apk/lx-slint-lab.apk（实验自签 keystore exp-release.jks）
 
 # armeabi-v7a（32 位老车机，SPRD SL8541 即此类）：
-# ⚠️ 上游 rust-skia 不发布 armv7 预编译包（404），必须源码编译 skia：
-#   需 python3（本机 Python313 已建 python3.exe 副本）+ ninja（已装）+ 以下环境变量
-export ANDROID_NDK="$ANDROID_NDK_ROOT"    # skia-bindings 读 ANDROID_NDK
-export GIT_CONFIG_GLOBAL=/dev/null        # skia 源码克隆绕过死代理
-cargo apk2 build --target armv7-linux-androideabi --release --lib
+# ⚠️ 本机编不了（见下方「v7a 说明」），用 CI：推到 GitHub 后 Actions 自动出包
+gh workflow run build-android.yml   # （需先配好远端仓库）
+# 本地硬要试需满足：python3 + ninja + ANDROID_NDK + NDK clang 在 PATH +
+#   稳定可达 chromium.googlesource.com 的网络（skia 第三方依赖同步走谷歌源，本机卡死在这）
 ```
 
 注意：
@@ -55,6 +54,10 @@ cargo apk2 build --target armv7-linux-androideabi --release --lib
 - Slint 1.19 Android 后端（android-activity）**无条件依赖 Skia**（内部用 slint::android::init），
   无法换 femtovg-only；软件渲染对照靠 `--features force-software` 重打包
 - 实验 APK 用一次性自签 keystore（`exp-release.jks`，口令 lxslab123），仅本机测试勿分发
+
+**v7a 说明（2026-11-24 实测）**：rust-skia 上游不发布 armv7 预编译包（404）→ 必须源码编译。
+本机已打通的部分：python3/ninja 可用、`ANDROID_NDK` + NDK clang 上 PATH + `CC_armv7_linux_androideabi=armv7a-linux-androideabi21-clang.cmd`（ring 用旧式 triple 编不过）、skia 源码包解压需给 registry 内 `download.rs` 打 symlink→copy 补丁（Windows 无 SeCreateSymbolicLinkPrivilege；开发者模式对 Rust std 无效）。
+最终卡点：**skia 第三方依赖同步走 chromium.googlesource.com，本机网络静默失败**——故 v7a 走 CI（见 `.github/workflows/build-android.yml`）。
 
 ### 安装到车机
 

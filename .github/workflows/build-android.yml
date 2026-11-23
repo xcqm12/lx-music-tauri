@@ -1,0 +1,57 @@
+name: Build Android APKs
+
+# 老车机 v7a 的 skia 必须源码编译（上游无 armv7 预编译包，404），
+# 且 skia 第三方依赖需访问 chromium.googlesource.com——本机（CN 网络/Windows）不可行，CI 是正解。
+# ubuntu-latest 自带 python3/ninja/git，对 googlesource 畅通。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-linux-android
+            name: arm64-v8a
+          - target: armv7-linux-androideabi
+            name: armeabi-v7a
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust android target
+        run: rustup target add ${{ matrix.target }}
+
+      - name: Install cargo-apk2
+        run: cargo install cargo-apk2 --locked
+
+      - name: Build APK
+        env:
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_ROOT || '/usr/local/lib/android/sdk/ndk-bundle' }}
+          ANDROID_NDK: ${{ env.ANDROID_NDK_ROOT || '/usr/local/lib/android/sdk/ndk-bundle' }}
+        run: |
+          # 找到 GitHub runner 上的实际 NDK 路径
+          NDK_DIR=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)
+          export ANDROID_NDK_ROOT="$NDK_DIR"
+          export ANDROID_NDK="$NDK_DIR"
+          # skia 源码编译需要 CC wrapper（ring 等用旧式 triple）
+          NDKBIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export PATH="$NDKBIN:$PATH"
+          if [ "${{ matrix.target }}" = "armv7-linux-androideabi" ]; then
+            export CC_armv7_linux_androideabi="armv7a-linux-androideabi21-clang"
+            export CXX_armv7_linux_androideabi="armv7a-linux-androideabi21-clang++"
+            export AR_armv7_linux_androideabi="llvm-ar"
+          fi
+          cargo apk2 build --target ${{ matrix.target }} --release --lib
+      - name: Collect APK
+        run: |
+          mkdir -p apks
+          cp target/*/release/apk/lx-slint-lab.apk apks/lx-slint-lab-${{ matrix.name }}.apk 2>/dev/null || \
+            cp target/release/apk/lx-slint-lab.apk apks/lx-slint-lab-${{ matrix.name }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lx-slint-lab-${{ matrix.name }}
+          path: apks/*.apk
