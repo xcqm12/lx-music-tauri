@@ -22,13 +22,19 @@ jobs:
       - uses: actions/checkout@v4
 
       # 实验通过 path 依赖复用主仓 rust-core（crates/common + crates/player），
-      # CI 对主仓做稀疏浅检出（只取 rust-core 子目录）供 path 解析
+      # CI 对主仓做稀疏浅检出（只取 rust-core 子目录）。
+      # path 依赖写作 ../lx-music-rust/...（workspace 上一级），检出后用符号链接对齐。
       - uses: actions/checkout@v4
         with:
           repository: xcqm12/lx-music-rust
           ref: lx-music-rust-old
           path: lx-music-rust
           sparse-checkout: rust-core
+
+      - name: Link rust-core for path dependencies
+        run: |
+          ls lx-music-rust/rust-core/crates
+          ln -s "$GITHUB_WORKSPACE/lx-music-rust" "$GITHUB_WORKSPACE/../lx-music-rust"
 
       - name: Install Rust android target
         run: rustup target add ${{ matrix.target }}
