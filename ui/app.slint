@@ -8,19 +8,69 @@ export struct TrackItem {
     path: string,
 }
 
-// 主题（对齐 lx-music 暗色系）
+export struct SearchSongItem {
+    index: int,
+    title: string,
+    artist: string,
+    album: string,
+    source: string,
+}
+
+export struct SonglistItem {
+    index: int,
+    name: string,
+    creator: string,
+    count: int,
+}
+
+// 主题（对齐 lx-music 暗色系；全部 in-out 支持运行时切换）
 export global Theme {
-    out property <color> bg: #0b1810;            // 窗口底
-    out property <color> bg-nav: #081209;        // 侧栏
-    out property <color> bg-card: #102418;       // 卡片/列表容器
-    out property <color> bg-hover: #16301f;      // 悬停
-    out property <color> bg-active: #1d4430;     // 选中
-    out property <color> line: #1d4430;          // 分隔线
-    out property <color> txt: #e6f2ea;           // 主文本
-    out property <color> txt-sub: #9fbfae;       // 次文本
-    out property <color> txt-dim: #4f7a61;       // 弱文本
-    out property <color> accent: #5fe08d;        // 主题绿
-    out property <color> accent-deep: #2e7d52;   // 按钮绿
+    in-out property <color> bg: #0b1810;            // 窗口底
+    in-out property <color> bg-nav: #081209;        // 侧栏
+    in-out property <color> bg-card: #102418;       // 卡片/列表容器
+    in-out property <color> bg-hover: #16301f;      // 悬停
+    in-out property <color> bg-active: #1d4430;     // 选中
+    in-out property <color> line: #1d4430;          // 分隔线
+    in-out property <color> txt: #e6f2ea;           // 主文本
+    in-out property <color> txt-sub: #9fbfae;       // 次文本
+    in-out property <color> txt-dim: #4f7a61;       // 弱文本
+    in-out property <color> accent: #5fe08d;        // 主题色
+    in-out property <color> accent-deep: #2e7d52;   // 按钮色
+    in-out property <string> name: "洛雪绿";
+
+    // 预设切换（设置页色板调用）
+    public function apply(preset: string) {
+        if (preset == "green") {
+            self.bg = #0b1810; self.bg-nav = #081209; self.bg-card = #102418;
+            self.bg-hover = #16301f; self.bg-active = #1d4430; self.line = #1d4430;
+            self.txt = #e6f2ea; self.txt-sub = #9fbfae; self.txt-dim = #4f7a61;
+            self.accent = #5fe08d; self.accent-deep = #2e7d52; self.name = "洛雪绿";
+        }
+        if (preset == "blue") {
+            self.bg = #0a1220; self.bg-nav = #081018; self.bg-card = #0f1c30;
+            self.bg-hover = #15263f; self.bg-active = #1d3a5f; self.line = #1c3350;
+            self.txt = #e5edf5; self.txt-sub = #9fb4cc; self.txt-dim = #4f6a8f;
+            self.accent = #5fa8e0; self.accent-deep = #2e6b9e; self.name = "午夜蓝";
+        }
+        if (preset == "purple") {
+            self.bg = #120a20; self.bg-nav = #0d0718; self.bg-card = #1a0f30;
+            self.bg-hover = #251640; self.bg-active = #35205f; self.line = #2e2050;
+            self.txt = #efe6f5; self.txt-sub = #b39fcc; self.txt-dim = #6a4f8f;
+            self.accent = #b25fe0; self.accent-deep = #6b2e9e; self.name = "紫罗兰";
+        }
+        if (preset == "orange") {
+            self.bg = #1a0f08; self.bg-nav = #120a06; self.bg-card = #2e1c0f;
+            self.bg-hover = #3d2716; self.bg-active = #5f3a1d; self.line = #4d3220;
+            self.txt = #f5ede5; self.txt-sub = #ccb49f; self.txt-dim = #8f6a4f;
+            self.accent = #e08d5f; self.accent-deep = #9e5a2e; self.name = "落日橙";
+        }
+        if (preset == "gray") {
+            self.bg = #101014; self.bg-nav = #0b0b0e; self.bg-card = #1a1a20;
+            self.bg-hover = #232329; self.bg-active = #303039; self.line = #26262e;
+            self.txt = #e8e8ea; self.txt-sub = #a8a8b0; self.txt-dim = #5c5c66;
+            self.accent = #8e9eb0; self.accent-deep = #4e5a6b; self.name = "石墨灰";
+        }
+    }
 }
 
 component NavButton inherits Rectangle {
@@ -114,8 +164,11 @@ export component MainWindow inherits Window {
     preferred-height: 560px;
 
     // ===== 状态 =====
-    in-out property <string> page: "list";       // list | player | settings
+    in-out property <string> page: "list";       // list | search | player | settings
+    in-out property <string> search-tab: "song"; // song | songlist
     in property <[TrackItem]> tracks;
+    in property <[SearchSongItem]> songs;
+    in property <[SonglistItem]> songlists;
     in property <string> now-path;
     in property <string> now-title;
     in property <string> now-artist;
@@ -132,7 +185,10 @@ export component MainWindow inherits Window {
 
     // ===== 回调 =====
     callback scan();
+    callback search-online(string);
     callback play-index(int);
+    callback play-search-index(int);
+    callback open-songlist(int);
     callback open-player(int);
     callback toggle-play();
     callback next-track();
@@ -168,6 +224,11 @@ export component MainWindow inherits Window {
                     }
                 }
                 Rectangle { height: 8px; }
+                NavButton {
+                    glyph: "搜";
+                    active: root.page == "search";
+                    clicked => { root.page = "search"; }
+                }
                 NavButton {
                     glyph: "♫";
                     active: root.page == "list";
@@ -210,7 +271,7 @@ export component MainWindow inherits Window {
             padding: 0px;
             spacing: 0px;
 
-            // 顶栏：搜索框（IME 测试点）+ 扫描
+            // 顶栏：搜索框（本地过滤 + 回车/按钮在线搜索）
             Rectangle {
                 height: 60px;
                 background: Theme.bg-nav;
@@ -218,18 +279,18 @@ export component MainWindow inherits Window {
                     padding-left: 14px;
                     padding-right: 14px;
                     spacing: 10px;
-                    alignment: center;
-                    LineEdit {
+                    searchBox := LineEdit {
                         height: 42px;
                         font-size: 15px;
-                        placeholder-text: "搜索歌名/歌手（中文输入法测试）";
+                        placeholder-text: "在线搜索歌曲/歌单（回车）；本地页为即时过滤";
                         edited(text) => { root.filter-changed(text); }
+                        accepted(text) => { root.search-online(text); }
                     }
                     PlayerButton {
-                        glyph: "扫描";
+                        glyph: "搜索";
                         accent: true;
                         size: 42;
-                        clicked => { root.scan(); }
+                        clicked => { root.search-online(searchBox.text); }
                     }
                 }
             }
@@ -237,6 +298,199 @@ export component MainWindow inherits Window {
             // 内容区
             Rectangle {
                 clip: true;
+                if (root.page == "search"): Rectangle {
+                    VerticalLayout {
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 8px;
+                        // 歌曲歌单双 tab
+                        HorizontalLayout {
+                            height: 36px;
+                            spacing: 8px;
+                            Rectangle {
+                                width: 84px;
+                                border-radius: 8px;
+                                background: root.search-tab == "song" ? Theme.bg-active : Theme.bg-card;
+                                border-width: 1px;
+                                border-color: root.search-tab == "song" ? Theme.accent : Theme.line;
+                                Text {
+                                    text: "歌曲";
+                                    color: root.search-tab == "song" ? Theme.accent : Theme.txt-sub;
+                                    font-size: 14px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea { clicked => { root.search-tab = "song"; } }
+                            }
+                            Rectangle {
+                                width: 84px;
+                                border-radius: 8px;
+                                background: root.search-tab == "songlist" ? Theme.bg-active : Theme.bg-card;
+                                border-width: 1px;
+                                border-color: root.search-tab == "songlist" ? Theme.accent : Theme.line;
+                                Text {
+                                    text: "歌单";
+                                    color: root.search-tab == "songlist" ? Theme.accent : Theme.txt-sub;
+                                    font-size: 14px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea { clicked => { root.search-tab = "songlist"; } }
+                            }
+                            Rectangle {}
+                            Text {
+                                text: "源：网易（歌曲失败降级酷我）";
+                                color: Theme.txt-dim;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            text: root.status-text;
+                            color: Theme.txt-sub;
+                            font-size: 13px;
+                            height: 20px;
+                        }
+                        // 热门搜索（chips 触发在线搜索；也是 IME 不便时的快捷入口）
+                        HorizontalLayout {
+                            height: 34px;
+                            spacing: 8px;
+                            Text { text: "热门："; color: Theme.txt-dim; font-size: 13px; vertical-alignment: center; width: 44px; }
+                            Rectangle {
+                                width: 74px;
+                                border-radius: 14px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                Text { text: "周杰伦"; color: Theme.txt-sub; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                                TouchArea { clicked => { root.search-online("周杰伦"); } }
+                            }
+                            Rectangle {
+                                width: 74px;
+                                border-radius: 14px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                Text { text: "lonely"; color: Theme.txt-sub; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                                TouchArea { clicked => { root.search-online("lonely"); } }
+                            }
+                            Rectangle {
+                                width: 74px;
+                                border-radius: 14px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                Text { text: "民谣"; color: Theme.txt-sub; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                                TouchArea { clicked => { root.search-online("民谣"); } }
+                            }
+                            Rectangle {}
+                        }
+                        Rectangle {
+                            border-radius: 10px;
+                            background: Theme.bg-card;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            clip: true;
+                            if (root.search-tab == "song"): ListView {
+                                width: 100%;
+                                height: 100%;
+                                for s in root.songs: Rectangle {
+                                    height: 58px;
+                                    background: st.has-hover ? Theme.bg-hover : transparent;
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        spacing: 12px;
+                                        alignment: center;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Text {
+                                                text: s.title;
+                                                color: Theme.txt;
+                                                font-size: 16px;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: s.artist == "" ? s.album : s.artist + " · " + s.album;
+                                                color: Theme.txt-dim;
+                                                font-size: 12px;
+                                                overflow: elide;
+                                            }
+                                        }
+                                        Rectangle { width: 24px; }
+                                        Text {
+                                            vertical-alignment: center;
+                                            text: s.source;
+                                            color: Theme.txt-dim;
+                                            font-size: 11px;
+                                        }
+                                    }
+                                    st := TouchArea {
+                                        clicked => { root.play-search-index(s.index); }
+                                    }
+                                    Rectangle {
+                                        y: parent.height - 1px;
+                                        height: 1px;
+                                        background: Theme.line;
+                                    }
+                                }
+                            }
+                            if (root.search-tab == "songlist"): ListView {
+                                width: 100%;
+                                height: 100%;
+                                for b in root.songlists: Rectangle {
+                                    height: 62px;
+                                    background: bt.has-hover ? Theme.bg-hover : transparent;
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        spacing: 12px;
+                                        alignment: center;
+                                        // 封面占位（正式版换 Image）
+                                        Rectangle {
+                                            width: 44px;
+                                            height: 44px;
+                                            border-radius: 8px;
+                                            background: Theme.bg-active;
+                                            Text {
+                                                text: "♫";
+                                                color: Theme.accent;
+                                                font-size: 20px;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Text {
+                                                text: b.name;
+                                                color: Theme.txt;
+                                                font-size: 16px;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: b.creator + " · " + b.count + " 首";
+                                                color: Theme.txt-dim;
+                                                font-size: 12px;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                    bt := TouchArea {
+                                        clicked => { root.open-songlist(b.index); }
+                                    }
+                                    Rectangle {
+                                        y: parent.height - 1px;
+                                        height: 1px;
+                                        background: Theme.line;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (root.page == "list"): Rectangle {
                     VerticalLayout {
                         padding-top: 10px;
@@ -420,6 +674,92 @@ export component MainWindow inherits Window {
                                 accent: true;
                                 size: 46;
                                 clicked => { root.scan(); }
+                            }
+                        }
+                        Rectangle {
+                            height: 1px;
+                            background: Theme.line;
+                        }
+                        Text {
+                            text: "主题（点击即时切换；实验不持久化，重启回默认）";
+                            color: Theme.txt-sub;
+                            font-size: 14px;
+                            height: 22px;
+                        }
+                        HorizontalLayout {
+                            height: 64px;
+                            spacing: 10px;
+                            alignment: center;
+                            // 五个预设色板
+                            Rectangle {
+                                width: 88px;
+                                border-radius: 10px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.name == "洛雪绿" ? Theme.accent : Theme.line;
+                                VerticalLayout {
+                                    padding-top: 6px;
+                                    alignment: center;
+                                    Rectangle { width: 22px; height: 22px; border-radius: 11px; background: #5fe08d; }
+                                    Text { text: "洛雪绿"; color: Theme.txt-sub; font-size: 11px; horizontal-alignment: center; }
+                                }
+                                TouchArea { clicked => { Theme.apply("green"); } }
+                            }
+                            Rectangle {
+                                width: 88px;
+                                border-radius: 10px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.name == "午夜蓝" ? Theme.accent : Theme.line;
+                                VerticalLayout {
+                                    padding-top: 6px;
+                                    alignment: center;
+                                    Rectangle { width: 22px; height: 22px; border-radius: 11px; background: #5fa8e0; }
+                                    Text { text: "午夜蓝"; color: Theme.txt-sub; font-size: 11px; horizontal-alignment: center; }
+                                }
+                                TouchArea { clicked => { Theme.apply("blue"); } }
+                            }
+                            Rectangle {
+                                width: 88px;
+                                border-radius: 10px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.name == "紫罗兰" ? Theme.accent : Theme.line;
+                                VerticalLayout {
+                                    padding-top: 6px;
+                                    alignment: center;
+                                    Rectangle { width: 22px; height: 22px; border-radius: 11px; background: #b25fe0; }
+                                    Text { text: "紫罗兰"; color: Theme.txt-sub; font-size: 11px; horizontal-alignment: center; }
+                                }
+                                TouchArea { clicked => { Theme.apply("purple"); } }
+                            }
+                            Rectangle {
+                                width: 88px;
+                                border-radius: 10px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.name == "落日橙" ? Theme.accent : Theme.line;
+                                VerticalLayout {
+                                    padding-top: 6px;
+                                    alignment: center;
+                                    Rectangle { width: 22px; height: 22px; border-radius: 11px; background: #e08d5f; }
+                                    Text { text: "落日橙"; color: Theme.txt-sub; font-size: 11px; horizontal-alignment: center; }
+                                }
+                                TouchArea { clicked => { Theme.apply("orange"); } }
+                            }
+                            Rectangle {
+                                width: 88px;
+                                border-radius: 10px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.name == "石墨灰" ? Theme.accent : Theme.line;
+                                VerticalLayout {
+                                    padding-top: 6px;
+                                    alignment: center;
+                                    Rectangle { width: 22px; height: 22px; border-radius: 11px; background: #8e9eb0; }
+                                    Text { text: "石墨灰"; color: Theme.txt-sub; font-size: 11px; horizontal-alignment: center; }
+                                }
+                                TouchArea { clicked => { Theme.apply("gray"); } }
                             }
                         }
                         Rectangle {

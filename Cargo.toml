@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 slint = { version = "1.16", features = ["renderer-femtovg", "renderer-software"] }
 common = { path = "../lx-music-rust/rust-core/crates/common" }
 player = { path = "../lx-music-rust/rust-core/crates/player" }
+music-source = { path = "../lx-music-rust/rust-core/crates/music-source" }
 
 tokio = { version = "1.0", features = ["rt-multi-thread", "macros", "time", "sync"] }
 log = "0.4"
@@ -48,11 +49,16 @@ target_sdk_version = 30
 [[package.metadata.android.uses_permission]]
 name = "android.permission.READ_EXTERNAL_STORAGE"
 
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
 [package.metadata.android.application]
 label = "LX Slint 实验壳"
 icon = "@mipmap/ic_launcher"
 # 兼容 API 29+ 的旧版存储语义（实验读 /sdcard/Music 用）
 request_legacy_external_storage = true
+# 音源 CDN（咪咕等）常返回 http 明文链接；实验壳允许明文，正式版改 https 升级/白名单域名
+uses_cleartext_traffic = true
 
 [[package.metadata.android.application.activity]]
 name = "android.app.NativeActivity"

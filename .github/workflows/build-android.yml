@@ -21,13 +21,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # 实验通过 path 依赖复用主仓 rust-core（crates/common + crates/player），
+      # 实验通过 path 依赖复用主仓 rust-core（crates/common + crates/player + crates/music-source），
       # CI 对主仓做稀疏浅检出（只取 rust-core 子目录）。
-      # path 依赖写作 ../lx-music-rust/...（workspace 上一级），检出后用符号链接对齐。
+      # ref 用 lab-deps 分支：实验依赖的 music-source 增量（经典搜索/歌单）先落该分支，
+      # 避免直接推 lx-music-rust-old 触发主仓 release 流水线覆盖已发布资产。
       - uses: actions/checkout@v4
         with:
           repository: xcqm12/lx-music-rust
-          ref: lx-music-rust-old
+          ref: lab-deps
           path: lx-music-rust
           sparse-checkout: rust-core
 

@@ -62,6 +62,24 @@ pub fn run() {
         ui.on_play_index(move |index| state.play_index(index as usize));
     }
     {
+        let state = state.clone();
+        let weak_search = ui.as_weak();
+        ui.on_search_online(move |keyword| {
+            state.search_online(keyword.to_string());
+            if let Some(ui) = weak_search.upgrade() {
+                ui.set_page("search".into());
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        ui.on_play_search_index(move |index| state.play_search_index(index as usize));
+    }
+    {
+        let state = state.clone();
+        ui.on_open_songlist(move |index| state.open_songlist(index as usize));
+    }
+    {
         let weak = ui.as_weak();
         ui.on_open_player(move |_index| {
             if let Some(ui) = weak.upgrade() {
