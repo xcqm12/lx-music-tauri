@@ -1,12 +1,12 @@
-name: Build Android APKs
+name: Build & Publish Preview
 
-# 老车机 v7a 的 skia 必须源码编译（上游无 armv7 预编译包，404），
-# 且 skia 第三方依赖需访问 chromium.googlesource.com——本机（CN 网络/Windows）不可行，CI 是正解。
-# ubuntu-latest 自带 python3/ninja/git，对 googlesource 畅通。
+# Slint 壳实验：推送到 main 自动构建 arm64 + v7a 双架构 APK 并发布预览版 Release。
+# arm64 有 skia 预编译包（快）；v7a 无预编译包（上游 404），本机无 chromium.googlesource.com
+# 访问能力，由 CI 源码编译 skia（ubuntu 自带 python3/ninja，网络畅通，约 20-40 分钟）。
 on:
-  workflow_dispatch:
   push:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   android:
@@ -28,30 +28,66 @@ jobs:
         run: cargo install cargo-apk2 --locked
 
       - name: Build APK
-        env:
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_ROOT || '/usr/local/lib/android/sdk/ndk-bundle' }}
-          ANDROID_NDK: ${{ env.ANDROID_NDK_ROOT || '/usr/local/lib/android/sdk/ndk-bundle' }}
         run: |
-          # 找到 GitHub runner 上的实际 NDK 路径
-          NDK_DIR=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)
-          export ANDROID_NDK_ROOT="$NDK_DIR"
-          export ANDROID_NDK="$NDK_DIR"
-          # skia 源码编译需要 CC wrapper（ring 等用旧式 triple）
+          NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+          echo "NDK_DIR=$NDK_DIR"
+          export ANDROID_NDK_ROOT="$NDK_DIR" ANDROID_NDK="$NDK_DIR"
           NDKBIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export PATH="$NDKBIN:$PATH"
+          # ring 等用旧式 triple 调 cc，需要指定 NDK wrapper（skia 同样依赖 NDK 环境变量）
           if [ "${{ matrix.target }}" = "armv7-linux-androideabi" ]; then
             export CC_armv7_linux_androideabi="armv7a-linux-androideabi21-clang"
             export CXX_armv7_linux_androideabi="armv7a-linux-androideabi21-clang++"
             export AR_armv7_linux_androideabi="llvm-ar"
           fi
           cargo apk2 build --target ${{ matrix.target }} --release --lib
+
       - name: Collect APK
         run: |
           mkdir -p apks
-          cp target/*/release/apk/lx-slint-lab.apk apks/lx-slint-lab-${{ matrix.name }}.apk 2>/dev/null || \
-            cp target/release/apk/lx-slint-lab.apk apks/lx-slint-lab-${{ matrix.name }}.apk
+          cp "target/${{ matrix.target }}/release/apk/lx-slint-lab.apk" "apks/lx-slint-lab-${{ matrix.name }}.apk"
+          ls -la apks/
 
       - uses: actions/upload-artifact@v4
         with:
           name: lx-slint-lab-${{ matrix.name }}
           path: apks/*.apk
+
+  release:
+    name: Publish preview
+    needs: [android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+          merge-multiple: true
+
+      - name: Publish preview release
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: v0.1.0-preview.${{ github.run_number }}
+          name: 预览版 v0.1.0-preview.${{ github.run_number }}
+          prerelease: true
+          draft: false
+          body: |
+            Slint 壳实验自动构建预览版（最小播放闭环：本地列表 + 播放页 + 诊断条）。
+
+            ## 架构
+            - **arm64-v8a**：新式 64 位车机 / 手机
+            - **armeabi-v7a**：32 位老车机（实验主力目标，SPRD SL8541 即此类）
+
+            ## 实验目标
+            验证老车机 GPU 渲染 / 中文输入法 / 内存占用三个风险点，详见 README 验证清单。
+
+            ## 注意
+            - 实验专用自签 keystore（与正式版 SevenZeroMeowTeam 签名不同，无法覆盖安装正式版）
+            - 首次使用需授予存储权限（实验未做运行时权限请求 UI）
+            - 无 MediaSession/后台服务：息屏/切后台会停播，属预期
+          files: |
+            apks/lx-slint-lab-arm64-v8a.apk
+            apks/lx-slint-lab-armeabi-v7a.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

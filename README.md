@@ -53,7 +53,15 @@ gh workflow run build-android.yml   # （需先配好远端仓库）
 - `--lib` 必须加（否则 cargo-apk2 会把 examples 误当打包产物）
 - Slint 1.19 Android 后端（android-activity）**无条件依赖 Skia**（内部用 slint::android::init），
   无法换 femtovg-only；软件渲染对照靠 `--features force-software` 重打包
-- 实验 APK 用一次性自签 keystore（`exp-release.jks`，口令 lxslab123），仅本机测试勿分发
+- 实验签名 keystore（`exp-release.jks`，口令 lxslab123）**已随仓库提交**：这是本项目专用的一次性
+  自签密钥（非正式版 SevenZeroMeowTeam 密钥），入库是为了 CI 预览版签名稳定、可覆盖安装；
+  不要用它签任何正式发布物
+
+### CI 自动预览版
+
+推送 `main` 即自动触发（`.github/workflows/build-android.yml`）：
+arm64 + v7a 双架构构建 → 发布 **prerelease**（tag `v0.1.0-preview.<run_number>`，附双架构 APK）。
+v7a 的 skia 源码编译约 20-40 分钟，arm64 较快。
 
 **v7a 说明（2026-11-24 实测）**：rust-skia 上游不发布 armv7 预编译包（404）→ 必须源码编译。
 本机已打通的部分：python3/ninja 可用、`ANDROID_NDK` + NDK clang 上 PATH + `CC_armv7_linux_androideabi=armv7a-linux-androideabi21-clang.cmd`（ring 用旧式 triple 编不过）、skia 源码包解压需给 registry 内 `download.rs` 打 symlink→copy 补丁（Windows 无 SeCreateSymbolicLinkPrivilege；开发者模式对 Rust std 无效）。
