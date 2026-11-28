@@ -27,6 +27,12 @@ jobs:
       - name: Install cargo-apk2
         run: cargo install cargo-apk2 --locked
 
+      # runner 预装的平台不齐（缺 android-30），显式装齐本实验所需组件
+      - name: Install Android SDK components
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-30" "build-tools;30.0.3" "platform-tools"
+
       - name: Build APK
         run: |
           NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
