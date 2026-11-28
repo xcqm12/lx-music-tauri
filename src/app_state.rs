@@ -113,32 +113,39 @@ impl AppState {
         state
     }
 
-    /// 设置（过滤后的）列表模型到 UI
+    /// 设置（过滤后的）列表模型到 UI。
+    /// ⚠️ 本函数运行在 tokio 工作线程：Slint 属性赋值必须在 UI 线程执行
+    /// （此前直接 set_tracks 被事件循环丢弃，列表空白），一律走 invoke_from_event_loop。
     fn push_tracks(&self, filter: &str) {
-        let all = self.all_tracks.lock().unwrap();
-        let filter_l = filter.to_lowercase();
-        let filtered: Vec<&TrackMeta> = all
-            .iter()
-            .filter(|t| {
-                filter_l.is_empty()
-                    || t.title.to_lowercase().contains(&filter_l)
-                    || t.artist.to_lowercase().contains(&filter_l)
-            })
-            .collect();
-        let items: Vec<crate::ui_native::TrackItem> = filtered
-            .iter()
-            .map(|t| crate::ui_native::TrackItem {
-                title: t.title.clone().into(),
-                artist: t.artist.clone().into(),
-                path: t.path.clone().into(),
-            })
-            .collect();
-        let status = format!("共 {} 首，当前显示 {} 首", all.len(), items.len());
-        let model = VecModel::from(items);
-        if let Some(ui) = self.ui.upgrade() {
-            ui.set_tracks(ModelRc::from(std::rc::Rc::new(model)));
-            ui.set_status_text(status.into());
-        }
+        let (items, status) = {
+            let all = self.all_tracks.lock().unwrap();
+            let filter_l = filter.to_lowercase();
+            let filtered: Vec<&TrackMeta> = all
+                .iter()
+                .filter(|t| {
+                    filter_l.is_empty()
+                        || t.title.to_lowercase().contains(&filter_l)
+                        || t.artist.to_lowercase().contains(&filter_l)
+                })
+                .collect();
+            let items: Vec<crate::ui_native::TrackItem> = filtered
+                .iter()
+                .map(|t| crate::ui_native::TrackItem {
+                    title: t.title.clone().into(),
+                    artist: t.artist.clone().into(),
+                    path: t.path.clone().into(),
+                })
+                .collect();
+            let status = format!("共 {} 首，当前显示 {} 首", all.len(), items.len());
+            (items, status)
+        };
+        let ui = self.ui.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = ui.upgrade() {
+                ui.set_tracks(ModelRc::from(std::rc::Rc::new(VecModel::from(items))));
+                ui.set_status_text(status.into());
+            }
+        });
     }
 
     /// 扫描目录（空路径 = 默认目录）；运行在 runtime 的阻塞线程池

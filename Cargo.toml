@@ -35,6 +35,10 @@ force-software = []
 [package.metadata.android]
 package = "net.de5.lxslintlab"
 apk_name = "lx-slint-lab"
+# 应用图标资源目录（res/mipmap-*/ic_launcher.png，由 gen 脚本生成）
+resources = "res"
+# skia 是 C++，运行时需要 libc++_shared.so（缺失时 dlopen 报 "no error!"）
+include_cplusplus_shared = true
 
 [package.metadata.android.sdk]
 # 车机下限 Android 5.0（与 RN 主线一致）
@@ -46,6 +50,7 @@ name = "android.permission.READ_EXTERNAL_STORAGE"
 
 [package.metadata.android.application]
 label = "LX Slint 实验壳"
+icon = "@mipmap/ic_launcher"
 # 兼容 API 29+ 的旧版存储语义（实验读 /sdcard/Music 用）
 request_legacy_external_storage = true
 
